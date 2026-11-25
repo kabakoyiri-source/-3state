@@ -29,6 +29,7 @@
         }
 
         * { margin: 0; padding: 0; box-sizing: border-box; }
+        [hidden] { display: none !important; }
         body {
             font-family: Arial, Helvetica, sans-serif;
             background: var(--bg);
@@ -154,6 +155,65 @@
         .portal-header p {
             font-size: 14px;
             color: var(--text-muted);
+        }
+
+        .access-form {
+            max-width: 360px;
+            margin: 0 auto;
+        }
+        .access-form label {
+            display: block;
+            margin-bottom: 10px;
+            color: var(--primary);
+            font-size: 16px;
+            font-weight: 700;
+        }
+        .access-code {
+            width: 100%;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            background: #FAFAFA;
+            padding: 14px 16px;
+            color: var(--primary);
+            font: inherit;
+            font-size: 24px;
+            letter-spacing: .35em;
+            text-align: center;
+        }
+        .access-code:focus-visible {
+            outline: 3px solid var(--accent-soft);
+            outline-offset: 2px;
+            border-color: var(--accent);
+        }
+        .access-code[aria-invalid="true"] { border-color: #B42318; }
+        .access-hint {
+            margin-top: 10px;
+            color: var(--text-muted);
+            font-size: 14px;
+        }
+        .access-error {
+            margin-top: 10px;
+            color: #B42318;
+            font-size: 14px;
+        }
+        .access-submit {
+            width: 100%;
+            margin-top: 24px;
+            border: 0;
+            border-radius: var(--radius-sm);
+            padding: 14px 20px;
+            background: var(--accent);
+            color: #fff;
+            font: inherit;
+            font-size: 16px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: var(--transition);
+        }
+        .access-submit:hover { background: var(--accent-hover); }
+        .access-submit:focus-visible {
+            outline: 3px solid var(--primary);
+            outline-offset: 3px;
         }
 
         /* Dashboard Grid - 3 items */
@@ -304,7 +364,7 @@
                     </a>
                     <div class="nav-right">
                         <span class="header-tag">Partner Portal</span>
-                        <button type="button" class="header-logout-btn" id="logout-btn">Sign Out</button>
+                        <button type="button" class="header-logout-btn" id="logout-btn" hidden>Sign Out</button>
                     </div>
                 </div>
             </div>
@@ -315,11 +375,21 @@
                 <div class="portal-card">
                     <div class="portal-header">
                         <span class="portal-eyebrow">Client & Partner Portal</span>
-                        <h1>Client Area</h1>
-                        <p>Welcome back. Select an authorized section below to continue.</p>
+                        <h1 id="portal-title" tabindex="-1">Client Area</h1>
+                        <p id="access-intro">Enter your 6-digit access code to continue.</p>
+                        <p id="welcome-message" hidden>Welcome back. Select an authorized section below to continue.</p>
                     </div>
 
-                    <div class="dashboard-grid">
+                    <form class="access-form" id="access-form" novalidate>
+                        <label for="access-code">6-digit access code</label>
+                        <input class="access-code" id="access-code" type="password" inputmode="numeric" autocomplete="current-password" minlength="6" maxlength="6" pattern="[0-9]{6}" aria-describedby="access-hint access-error" required>
+                        <p class="access-hint" id="access-hint">Enter the code provided to you to unlock the client sections.</p>
+                        <p class="access-error" id="access-error" role="alert"></p>
+                        <button class="access-submit" id="access-submit" type="submit" disabled>Unlock Client Area</button>
+                        <noscript><p class="access-error">Please enable JavaScript to unlock the Client Area.</p></noscript>
+                    </form>
+
+                    <div class="dashboard-grid" id="client-sections" hidden>
                         <a href="../dashboard/index.html" class="dashboard-card">
                             <div class="dashboard-card-header">
                                 <div class="dashboard-card-icon">
@@ -382,10 +452,74 @@
     <script src="../../auth.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function () {
+            const accessKey = 'threestate_portal_unlocked';
+            const accessForm = document.getElementById('access-form');
+            const accessCode = document.getElementById('access-code');
+            const accessError = document.getElementById('access-error');
             const logoutBtn = document.getElementById('logout-btn');
+
+            function showClientSections(unlocked) {
+                accessForm.hidden = unlocked;
+                document.getElementById('access-intro').hidden = unlocked;
+                document.getElementById('welcome-message').hidden = !unlocked;
+                document.getElementById('client-sections').hidden = !unlocked;
+                logoutBtn.hidden = !unlocked;
+            }
+
+            function restoreAccess() {
+                let unlocked = false;
+                try {
+                    unlocked = sessionStorage.getItem(accessKey) === 'true';
+                } catch (e) {
+                    // The code can still unlock this page when browser storage is unavailable.
+                }
+                showClientSections(unlocked);
+            }
+
+            restoreAccess();
+            window.addEventListener('pageshow', restoreAccess);
+            document.getElementById('access-submit').disabled = false;
+
+            accessCode.addEventListener('input', function () {
+                accessCode.removeAttribute('aria-invalid');
+                accessError.textContent = '';
+            });
+
+            accessForm.addEventListener('submit', function (e) {
+                e.preventDefault();
+                const code = accessCode.value;
+
+                if (!/^[0-9]{6}$/.test(code) || code !== '654321') {
+                    accessError.textContent = /^[0-9]{6}$/.test(code)
+                        ? 'Incorrect access code. Please try again.'
+                        : 'Enter a 6-digit access code.';
+                    accessCode.setAttribute('aria-invalid', 'true');
+                    accessCode.focus();
+                    accessCode.select();
+                    return;
+                }
+
+                try {
+                    sessionStorage.setItem(accessKey, 'true');
+                } catch (e) {
+                    // Access remains available on this page without saving the session.
+                }
+                accessForm.reset();
+                accessError.textContent = '';
+                accessCode.removeAttribute('aria-invalid');
+                showClientSections(true);
+                document.getElementById('portal-title').focus();
+            });
+
             if (logoutBtn) {
                 logoutBtn.addEventListener('click', function (e) {
                     e.preventDefault();
+                    try {
+                        sessionStorage.removeItem(accessKey);
+                    } catch (e) {
+                        // Relock the current page even if browser storage is unavailable.
+                    }
+                    showClientSections(false);
                     if (window.AssetAuth && typeof window.AssetAuth.logout === 'function') {
                         window.AssetAuth.logout();
                     } else {
